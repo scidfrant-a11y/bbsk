@@ -70,6 +70,15 @@ export const currentWeekKey = () => {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 };
 
+export const nextWeekKey = () => {
+  const t = new Date(Date.now() + 8 * 3600 * 1000 + 7 * 86400000);
+  const iso = (t.getUTCDay() + 6) % 7;
+  const monday = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - iso * 86400000;
+  const d = new Date(monday);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+};
+
 export const WEEKDAY_OPTIONS = [
   { value: 1, label: '週一' },
   { value: 2, label: '週二' },

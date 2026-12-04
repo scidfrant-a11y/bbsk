@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { saveSettings, WEEKDAY_OPTIONS, currentWeekKey } from '@/lib/adminApi';
+import { saveSettings, WEEKDAY_OPTIONS, currentWeekKey, nextWeekKey } from '@/lib/adminApi';
 import type { AdminSettings } from '@/lib/adminApi';
 
 interface Props { settings: AdminSettings; onSaved: (s: AdminSettings) => void }
@@ -20,10 +20,13 @@ export default function SettingsPanel({ settings, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
-  const [showPauseConfirm, setShowPauseConfirm] = useState(false);
+  const [pauseTarget, setPauseTarget] = useState<'this' | 'next' | null>(null);
 
   const weekKey = currentWeekKey();
+  const nextKey = nextWeekKey();
   const pausedThisWeek = (form.paused_week || '') === weekKey;
+  const pausedNextWeek = (form.paused_week || '') === nextKey;
+  const isAnyPaused = pausedThisWeek || pausedNextWeek;
 
   useEffect(() => { setForm(settings); }, [settings]);
 
@@ -34,9 +37,9 @@ export default function SettingsPanel({ settings, onSaved }: Props) {
     setMsg('');
     setError('');
     try {
-      const r = await saveSettings({ ...form, paused: pausedThisWeek });
+      const r = await saveSettings({ ...form, paused: isAnyPaused });
       onSaved(r.settings);
-      setMsg(r.cleared ? `設定已儲存，本週名單已清空（${r.cleared} 筆移到已取消，可手動恢復）` : '設定已儲存，前台會立即生效');
+      setMsg(r.cleared ? `設定已儲存，該週名單已清空（${r.cleared} 筆移到已取消，可手動恢復）` : '設定已儲存，前台會立即生效');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -90,42 +93,72 @@ export default function SettingsPanel({ settings, onSaved }: Props) {
             <div className="min-w-0">
               <div className="text-sm text-foreground-800 flex items-center gap-2">
                 <span className="w-6 h-6 flex items-center justify-center rounded-md bg-accent-100 text-accent-800"><i className="ri-pause-circle-line" /></span>
-                本週暫停
+                暫停球局（單週自動恢復）
               </div>
               <p className="text-xs text-foreground-500 mt-1 leading-relaxed">
-                開啟後本週（{weekKey}）停止報名，前台報名區塊會顯示「本週暫停一次」，下週自動恢復正常。
+                可選擇暫停本週（{weekKey}）或提前暫停下週（{nextKey}），該週會停止自動開放報名並顯示「本週暫停一次」，隔週自動恢復正常。
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => (pausedThisWeek ? set('paused_week', null) : setShowPauseConfirm(true))}
-              className={`shrink-0 px-4 py-2 rounded-md text-sm whitespace-nowrap cursor-pointer ${pausedThisWeek ? 'bg-background-50 border border-background-300 text-foreground-700' : 'bg-primary-500 hover:bg-primary-600 text-background-50'}`}
-            >
-              {pausedThisWeek ? '取消暫停，恢復報名' : '暫停本週球局'}
-            </button>
-          </div>
-          {pausedThisWeek && !showPauseConfirm && (
-            <p className="text-xs text-primary-700 mt-2"><i className="ri-information-line mr-1" />目前狀態：本週已暫停，記得按下方「儲存設定」才會生效。</p>
-          )}
-          {showPauseConfirm && (
-            <div className="mt-3 rounded-md bg-background-50 border border-accent-300 p-3">
-              <p className="text-xs text-foreground-700 leading-relaxed">
-                確定要暫停本週嗎？本週已報名的名單會全部清空（移到「已取消」，之後可在名單頁手動恢復），球友下週需要重新報名。
-              </p>
-              <div className="flex flex-wrap gap-2 mt-3">
-                <button type="button" onClick={() => setShowPauseConfirm(false)} className="px-3 py-1.5 rounded-md border border-background-300 text-xs whitespace-nowrap cursor-pointer">再想想</button>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {isAnyPaused ? (
                 <button
                   type="button"
-                  onClick={() => { set('paused_week', weekKey); setShowPauseConfirm(false); }}
+                  onClick={() => { set('paused_week', null); setPauseTarget(null); }}
+                  className="px-4 py-2 rounded-md text-sm whitespace-nowrap cursor-pointer bg-background-50 border border-background-300 text-foreground-700"
+                >
+                  取消暫停，恢復報名
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPauseTarget('this')}
+                    className="px-3.5 py-2 rounded-md text-sm whitespace-nowrap cursor-pointer border border-background-300 bg-background-50 hover:bg-background-100 text-foreground-800"
+                  >
+                    暫停本週
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPauseTarget('next')}
+                    className="px-3.5 py-2 rounded-md text-sm whitespace-nowrap cursor-pointer bg-primary-500 hover:bg-primary-600 text-background-50"
+                  >
+                    暫停下週球局
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {isAnyPaused && !pauseTarget && (
+            <p className="text-xs text-primary-700 mt-2">
+              <i className="ri-information-line mr-1" />
+              目前設定：{pausedNextWeek ? `下週（${nextKey}）` : `本週（${weekKey}）`}暫停報名，記得按下方「儲存設定」才會生效。
+            </p>
+          )}
+
+          {pauseTarget && (
+            <div className="mt-3 rounded-md bg-background-50 border border-accent-300 p-3">
+              <p className="text-xs text-foreground-700 leading-relaxed">
+                確定要暫停<strong>{pauseTarget === 'next' ? `下週（${nextKey}）` : `本週（${weekKey}）`}</strong>嗎？該週若已有報名名單會全部清空（移到「已取消」，之後可在名單頁手動恢復），再隔一週會自動恢復正常開放。
+              </p>
+              <div className="flex flex-wrap gap-2 mt-3">
+                <button type="button" onClick={() => setPauseTarget(null)} className="px-3 py-1.5 rounded-md border border-background-300 text-xs whitespace-nowrap cursor-pointer">再想想</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    set('paused_week', pauseTarget === 'next' ? nextKey : weekKey);
+                    setPauseTarget(null);
+                  }}
                   className="px-3 py-1.5 rounded-md bg-primary-500 hover:bg-primary-600 text-background-50 text-xs whitespace-nowrap cursor-pointer"
                 >
-                  確認暫停本週
+                  確認暫停{pauseTarget === 'next' ? '下週' : '本週'}
                 </button>
               </div>
             </div>
           )}
         </div>
       </div>
+
 
       <div className="rounded-lg bg-background-50 border border-background-200 p-5 md:p-6">
         <h3 className="font-heading text-lg flex items-center gap-2"><span className="w-8 h-8 flex items-center justify-center rounded-md bg-secondary-500 text-background-50"><i className="ri-team-line" /></span>名額與候補規則</h3>
