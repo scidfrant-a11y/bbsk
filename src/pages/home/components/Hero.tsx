@@ -25,13 +25,34 @@ export default function Hero({ board, offset }: Props) {
   const filled = board ? board.confirmed.length : 0;
   const cap = board?.settings.capacity || 0;
 
-  const badge = state === 'open'
-    ? { text: '報名進行中', cls: 'bg-primary-500 text-background-50' }
-    : state === 'upcoming'
-      ? { text: '即將開放', cls: 'bg-accent-500 text-foreground-950' }
-      : state === 'paused'
-        ? { text: '本週暫停一次', cls: 'bg-accent-500 text-foreground-950' }
-        : { text: '本週已截止', cls: 'bg-background-50/20 text-background-50' };
+    const toTaipeiYMD = (val: unknown) => {
+    if (!val) return '';
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const dt = new Date(str);
+    if (isNaN(dt.getTime())) return str.slice(0, 10);
+    const t = new Date(dt.getTime() + 8 * 3600 * 1000);
+    return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+  };
+
+  const nextMonday = (() => {
+    const t = new Date(now + 8 * 3600 * 1000 + 7 * 86400000);
+    const iso = (t.getUTCDay() + 6) % 7;
+    const m = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - iso * 86400000);
+    return `${m.getUTCFullYear()}-${pad(m.getUTCMonth() + 1)}-${pad(m.getUTCDate())}`;
+  })();
+
+  const isNextWeekPaused = toTaipeiYMD(board?.settings.paused_week) === nextMonday;
+
+  const badge = state === 'paused'
+    ? { text: '本週暫停一次', cls: 'bg-accent-500 text-foreground-950' }
+    : isNextWeekPaused
+      ? { text: '下週暫停一次', cls: 'bg-accent-500 text-foreground-950' }
+      : state === 'open'
+        ? { text: '報名進行中', cls: 'bg-primary-500 text-background-50' }
+        : state === 'upcoming'
+          ? { text: '即將開放', cls: 'bg-accent-500 text-foreground-950' }
+          : { text: '本週已截止', cls: 'bg-background-50/20 text-background-50' };
 
   return (
     <section className="relative h-[620px] md:h-[680px] w-full overflow-hidden bg-foreground-900">
